@@ -1,159 +1,110 @@
-# 🖥️ Homelab Infrastructure & Cybersecurity Playground
+# Home Lab — Proxmox VE
 
-A self-hosted homelab environment built on Proxmox, focused on learning cybersecurity, networking, and infrastructure management.
+A self-hosted home lab built on a repurposed Dell OptiPlex, running Proxmox VE with multiple LXC containers. Designed to learn infrastructure management, networking, and cybersecurity concepts hands-on.
 
-This project documents a hands-on approach to understanding real-world systems — including containerization, reverse proxying, DNS management, monitoring, and secure remote access.
-
----
-
-## 🚀 Overview
-
-The lab is built on a single-node setup using a repurposed enterprise machine:
-
-- **Host:** Dell OptiPlex  
-- **CPU:** Intel i5-6500  
-- **RAM:** 16GB DDR4  
-- **Storage:** 256GB SSD  
-- **Hypervisor:** Proxmox VE  
-
-The infrastructure is fully local (LAN-based), with remote access handled via VPN.
+> **Note:** This repository contains documentation only. No credentials, IP addresses, or sensitive configuration files are committed.
 
 ---
 
-## 🧱 Architecture
-  [ ISP Modem ]
-  ↓
-  [ Router ]
-  ↓
-  [ Proxmox Host - 192.168.50.100 ]
-  ↓
-┌──────────────────────────────┐
-│ LXC                          │
-├──────────────────────────────┤
-│ AdGuard (DNS)                │
-│ Core Services (Docker)       │
-│ Storage & Tools              │
-│ Tailscale (VPN)              │
-└──────────────────────────────┘
+## Hardware
 
+| Component | Spec |
+|-----------|------|
+| Machine | Dell OptiPlex |
+| CPU | Intel Core i5-6500 |
+| RAM | 16 GB DDR4 |
+| Storage | 256 GB SSD |
+| Hypervisor | Proxmox VE |
+| Storage backend | LVM |
 
 ---
 
-## 📦 Services
+## Network Overview
 
-### 🧠 DNS & Network
+```
+ISP Coax → Modem → Router → Dell OptiPlex (Proxmox host)
+```
 
-- **AdGuard Home**
-  - Local DNS resolver
-  - Custom domain: `*.lan → 192.168.50.98`
-  - Average response time: ~4ms
-
----
-
-### ⚙️ Core Services (Docker)
-
-Hosted inside a dedicated LXC container:
-
-- **Nginx Proxy Manager**
-  - Reverse proxy for all services
-  - Access via local domains (e.g. `service.lan`)
-
-- **Uptime Kuma**
-  - Service monitoring (HTTP / ping / Docker)
-  - Discord webhook notifications
-
-- **Homepage**
-  - Dashboard with system stats and service links
-
-- **Watchtower**
-  - Automatic container updates
+- Router ports closed — no external exposure
+- Internal DNS via AdGuard Home with `*.lan` rewrite
+- Remote access via Tailscale VPN (2FA required)
+- Reverse proxy via Nginx Proxy Manager — services accessible by name (e.g. `agh.lan`) instead of IP:port
 
 ---
 
-### 📁 Storage & Utility
+## Infrastructure
 
-- **Seafile** (not yet in production use)
-- **Stirling PDF**
-- **IT-Tools**
-- **MeTube**
+### Proxmox Host
+- 2FA enabled on root account (TOTP, recovery keys stored offline)
+- Root SSH login disabled
+- Key-based SSH only, scoped to trusted machines
+- Monthly full backup to USB drive (`.vma` dumps)
 
----
+### LXC 1 — DNS & Updates (Ubuntu)
+**Purpose:** Network-wide ad blocking and DNS management
 
-### 🔐 Remote Access
+- **AdGuard Home** — DNS resolver with `*.lan` rewrite rules pointing to the reverse proxy; avg. response time ~4ms, ~18k queries/day, ~2k blocked/day
+- **unattended-upgrades** — automatic security updates
 
-- **Tailscale VPN**
-  - Secure remote access with 2FA
-  - Integrated with local DNS
+### LXC 2 — Core Services (Ubuntu)
+**Purpose:** Central hub for monitoring, proxying, and dashboard
 
----
+- **Nginx Proxy Manager** — reverse proxy, routes `*.lan` domains to appropriate containers
+- **Uptime Kuma** — monitors all services via HTTP/ping; sends alerts to a dedicated Discord channel on failure
+- **Watchtower** — automatically pulls and updates Docker images
+- **Homepage** — dashboard displaying all services, host stats, temperatures, weather, and quick links
+- **unattended-upgrades** — automatic security updates
 
-## 🔒 Security
+Services are organized into folders, each with its own `docker-compose.yml`. A Bash script handles starting and stopping all stacks.
 
-- Root login via SSH disabled on all machines  
-- SSH access via key-based authentication only  
-- Separate sudo user for administration  
-- Proxmox protected with 2FA (TOTP + recovery keys)  
-- No open ports on router (LAN-only exposure)  
-- VPN required for remote access  
+### LXC 3 — Storage & Tools (Debian 13)
+**Purpose:** File storage and utility services
 
----
+- **Seafile** — self-hosted cloud storage (40 GB allocated); currently used for learning
+- **Stirling PDF** — PDF manipulation tools; disabled when idle via shell alias to conserve RAM
+- **IT-Tools** — collection of developer/sysadmin utilities
+- **MeTube** — media downloader
+- **Watchtower** — automatic Docker updates
+- **unattended-upgrades** — automatic security updates
 
-## 💾 Backups
+### LXC 4 — VPN Gateway (Tailscale)
+**Purpose:** Secure remote access
 
-- Manual full-system backups (Proxmox `.vma` dumps)  
-- Stored offline (USB drive)  
-- No automated backup strategy (yet)  
-
----
-
-## ⚠️ Limitations & Future Improvements
-
-This is a learning environment, not production-grade infrastructure.
-
-Planned improvements:
-
-- [ ] Automated backup system (e.g. Proxmox Backup Server)
-- [ ] SSL/TLS via Let's Encrypt (DNS Challenge)
-- [ ] Secrets management (environment variables / vault)
-- [ ] Network segmentation (VLANs)
-- [ ] Centralized logging and alerting
-- [ ] Infrastructure as Code (Ansible / Terraform)
+- **Tailscale** — WireGuard-based VPN with 2FA; allows remote connection to the home network from any device
+- DNS configured to use internal AdGuard Home for `*.lan` resolution when connected remotely
 
 ---
 
-## 🧪 Why I Built This
+## Security Hardening
 
-The goal of this homelab is to move beyond theory and understand:
-
-- how services communicate in real environments  
-- how DNS, reverse proxies, and containers interact  
-- how to design and secure infrastructure from scratch  
-
-This project is part of a broader learning path in cybersecurity and DevOps.
-
----
-
-## 🛠️ Tech Stack
-
-- **Virtualization:** Proxmox VE  
-- **Containers:** LXC + Docker  
-- **Networking:** AdGuard Home, Tailscale  
-- **Reverse Proxy:** Nginx Proxy Manager  
-- **Monitoring:** Uptime Kuma  
-- **Automation:** Watchtower  
+- Root SSH login disabled on **all** containers and the Proxmox host
+- SSH key authentication only — no passwords
+- 2FA on Proxmox root (TOTP) with offline recovery keys
+- 2FA on Tailscale remote access
+- Router firewall — no open inbound ports
+- Automatic security updates on all machines (`unattended-upgrades`)
+- Watchtower keeps all Docker services up to date
 
 ---
 
-## 📚 Learning Focus
+## Why I Built This
 
-- Cybersecurity fundamentals (TryHackMe, Security+)  
-- Networking and infrastructure design  
-- Linux administration  
-- Self-hosted service management  
+I started this project to move beyond theory and get hands-on experience with real infrastructure. Running a home lab forces you to actually understand how DNS resolution works, why reverse proxies matter, how VPNs operate at a network level, and what system hardening looks like in practice — not just on paper.
+
+This lab supports my path toward CompTIA Security+ and a career in cybersecurity.
 
 ---
 
-## 👤 Author
+## What's Next
 
-Maciej Adamiok  
-https://github.com/duch500
+- [ ] Let's Encrypt certificates via DNS Challenge in Nginx Proxy Manager
+- [ ] Automated off-site backups (replacing manual USB dumps)
+- [ ] VLAN segmentation to isolate the server from the rest of the home network
+- [ ] Secrets management (environment variables / Docker secrets instead of plain-text configs)
+- [ ] Expand RAM to 16 GB DDR4 *(in transit)*
+
+---
+
+## Author
+
+Maciej Adamiok — [github.com/duch500](https://github.com/duch500) · [TryHackMe](https://tryhackme.com/p/riktusempra05) · [LinkedIn](https://linkedin.com/in/MaciejAdamiok)
