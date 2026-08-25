@@ -16,7 +16,7 @@ Three physical machines, one managed switch, one access point, seven VLANs.
 
 | Role | Platform |
 |------|----------|
-| Hypervisor | Proxmox VE on Dell OptiPlex (i5-6500, 16 GB DDR4) |
+| Hypervisor | Proxmox VE on Dell OptiPlex (i5-6500, 32 GB DDR4) |
 | Firewall / router | OPNsense on a fanless mini-PC (Intel N150, 2.5 GbE) |
 | Storage | TrueNAS SCALE on a custom-built NAS (N150 board, 6× SATA, ZFS) |
 | Switching | TP-Link Omada managed switch (2.5 GbE + SFP+), controller self-hosted as an LXC |
