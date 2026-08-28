@@ -149,8 +149,8 @@ The lab exists to produce the kind of experience that only comes from breaking t
 - [x] Automated off-site backups replacing manual dumps
 - [x] Centralized monitoring and alerting
 - [x] Publicly-trusted internal TLS
+- [x] Migrate documentation to a source-of-truth CMDB (NetBox) with automated inventory collection
 - [ ] Populate the DMZ segment for internet-facing services (with its own DNS resolver and reverse proxy path)
-- [ ] Migrate documentation to a source-of-truth CMDB (NetBox) with automated inventory collection
 - [ ] Secrets management - move from environment files to a proper secrets store
 - [ ] Expand ZFS pool capacity as budget allows
 - [ ] Rack-mount consolidation
