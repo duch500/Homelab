@@ -165,4 +165,4 @@ I'm a computer science student working toward a career in security operations, c
 
 ## Author
 
-Maciej Adamiok - [github.com/duch500](https://github.com/duch500) · [TryHackMe](https://tryhackme.com/p/riktusempra05) · [LinkedIn](https://linkedin.com/in/MaciejAdamiok)
+ME
