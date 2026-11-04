@@ -25,7 +25,7 @@ flowchart LR
     UPS["UPS + NUT"] -. zasilanie .- FW & SW & PVE & NAS & AP
 ```
 
-Trzy fizyczne maszyny, jeden switch zarządzalny, jeden punkt dostępowy, siedem VLAN-ów, jeden UPS.
+Trzy fizyczne maszyny, jeden switch zarządzalny, jeden punkt dostępowy, osiem VLAN-ów, jeden UPS.
 
 | Rola | Platforma |
 |------|-----------|
@@ -43,7 +43,7 @@ Usługi działają głównie jako **nieuprzywilejowane kontenery LXC** z Docker 
 
 ## Segmentacja sieci
 
-Sieć podzielona jest na siedem VLAN-ów, każdy z własną podsiecią, zakresem DHCP i polityką firewalla. Cały routing między VLAN-ami odbywa się na OPNsense; switch obsługuje wyłącznie warstwę 2.
+Sieć podzielona jest na osiem VLAN-ów, każdy z własną podsiecią, zakresem DHCP i polityką firewalla. Cały routing między VLAN-ami odbywa się na OPNsense; switch obsługuje wyłącznie warstwę 2.
 
 | VLAN | Przeznaczenie |
 |------|---------------|
@@ -53,6 +53,7 @@ Sieć podzielona jest na siedem VLAN-ów, każdy z własną podsiecią, zakresem
 | **Guest** | Wi-Fi dla gości. Internet i wymuszony DNS, pełna izolacja od wszystkich segmentów wewnętrznych. |
 | **Services** | Wszystkie kontenery LXC i VM oraz interfejs zarządzania hypervisorem. |
 | **DMZ** | Zarezerwowany pod przyszłe usługi wystawione do internetu; domyślnie odizolowany. |
+| **Lab** | Izolowany segment na potrzeby studiów - pipeline'y CI/CD, celowo podatne cele do pentestów i laboratorium domeny Active Directory (DC, OU, GPO) do nauki administracji domeną Windows. Reszta sieci nie ufa niczemu z tego segmentu. |
 | **Storage** | Tylko NAS. Hypervisor ma tu drugi interfejs, więc ruch do storage przełączany jest w warstwie 2, zamiast przechodzić przez router. Udziały plikowe działają wyłącznie po NFSv4 i są wyeksportowane tylko do hypervisora. |
 
 Do tego dedykowane **łącze zarządzania out-of-band** - bezpośrednie połączenie punkt-punkt z laptopa do firewalla, całkowicie z pominięciem switcha. Istnieje po to, żeby błędna konfiguracja switcha czy zmiana VLAN-ów nigdy nie odcięła mnie od własnej sieci. Kilka razy już się opłaciło.
@@ -67,7 +68,7 @@ Do tego dedykowane **łącze zarządzania out-of-band** - bezpośrednie połącz
 3. pass    → internet
 ```
 
-**Warstwa 2 - firewall Proxmoxa (wewnątrz segmentu Services).** Sama segmentacja nie powstrzyma przejętego kontenera przed komunikacją z sąsiadami w tym samym VLAN-ie. Dlatego każda usługa ma własny firewall hosta z domyślnym deny, zbudowany z wielokrotnie używanych IP setów (hosty administracyjne, reverse proxy, monitoring, zarządzanie kontenerami, storage) i wspólnej bazowej grupy bezpieczeństwa. Kontener przyjmuje ruch tylko od ról, które faktycznie go potrzebują - np. port webowy tylko od reverse proxy, port eksportera tylko od hosta monitoringu.
+**Warstwa 2 - firewall Proxmoxa (wewnątrz segmentu Services).** Sama segmentacja nie powstrzyma przejętego kontenera przed komunikacją z sąsiadami w tym samym VLAN-ie. Dlatego niemal każda usługa ma własny firewall hosta z domyślnym deny, zbudowany z wielokrotnie używanych IP setów (hosty administracyjne, reverse proxy, monitoring, zarządzanie kontenerami, storage) i wspólnej bazowej grupy bezpieczeństwa. Kontener przyjmuje ruch tylko od ról, które faktycznie go potrzebują - np. port webowy tylko od reverse proxy, port eksportera tylko od hosta monitoringu.
 
 Świadome decyzje stojące za tym układem:
 
@@ -94,7 +95,9 @@ Do tego dedykowane **łącze zarządzania out-of-band** - bezpośrednie połącz
 
 | Usługa | Rola |
 |--------|------|
-| **Wazuh SIEM** | Dedykowana VM, single-node. Agenty na hypervisorze, firewallu, wybranych kontenerach o wysokiej wartości (menedżer haseł, reverse proxy, storage plików, CMDB, automatyzacja mediów) i na mojej stacji z Windows z Sysmonem. Służy do analizy logów, FIM i trwającego projektu detection engineering - własne reguły piszę dopiero po zebraniu prawdziwych logów i zweryfikowaniu ich w `wazuh-logtest`, celując w niski odsetek false positive |
+| **Wazuh SIEM** | Dedykowana VM, single-node. Agenty na hypervisorze, firewallu, wybranych kontenerach o wysokiej wartości (menedżer haseł, reverse proxy, storage plików, CMDB, automatyzacja mediów) i na mojej stacji z Windows z Sysmonem. Służy do analizy logów, FIM i trwającego projektu detection engineering - własne reguły piszę dopiero po zebraniu prawdziwych logów i zweryfikowaniu ich w `wazuh-logtest`, celując w niski odsetek false positive. Pierwsze własne reguły wykrywają nieudane logowania do hypervisora - zarówno na etapie hasła (root i zwykłe konta), jak i drugiego składnika TOTP |
+| **Suricata** | IDS na firewallu, analizujący ruch przechodzący przez OPNsense |
+| **Nmap** | Weryfikacja reguł firewalla z prawdziwych pozycji wewnątrz każdego segmentu - co jest faktycznie osiągalne, a nie co twierdzi tabela reguł |
 | **ClamAV** | Cykliczne skanowanie storage synchronizacji plików z automatycznym usuwaniem wykrytych plików i powiadomieniem przy następnym logowaniu |
 
 ### Monitoring i obserwowalność
@@ -110,7 +113,7 @@ Do tego dedykowane **łącze zarządzania out-of-band** - bezpośrednie połącz
 | **Uptime Kuma** | Sprawdzanie dostępności na poziomie usług |
 | **NUT** | Stan UPS-a, czas podtrzymania i skoordynowane wyłączanie |
 
-Alerty są pogrupowane według domen - dostępność, zasoby hosta, kontenery, SMART dysków, firewall, NAS - z progami dostrojonymi na podstawie realnych incydentów, a nie wartości domyślnych. Rozszerzony zestaw reguł obejmuje błędy NVMe (spare/media errors), realokowane i oczekujące sektory SATA, OOM kille, systemy plików przełączone w read-only, przewidywane zapełnienie dysku i nieoczekiwane restarty. Pipeline alertów **monitoruje sam siebie**: dostępność Alertmanagera, nieudane powiadomienia, błędy ewaluacji reguł i przeładowania konfiguracji generują alerty. NAS bywa celowo wyłączony, więc alerty od niego zależne odpalają się tylko wtedy, gdy NAS faktycznie działa. Każda zmiana reguł przechodzi przez `promtool` przed przeładowaniem na gorąco.
+Alerty są pogrupowane według domen - dostępność, zasoby hosta, kontenery, SMART dysków, firewall, NAS - z progami dostrojonymi na podstawie realnych incydentów, a nie wartości domyślnych. Rozszerzony zestaw reguł obejmuje błędy NVMe (spare/media errors), realokowane i oczekujące sektory SATA, OOM kille, systemy plików przełączone w read-only, przewidywane zapełnienie dysku i nieoczekiwane restarty. Pipeline alertów **monitoruje sam siebie**: dostępność Alertmanagera, nieudane powiadomienia, błędy ewaluacji reguł i przeładowania konfiguracji generują alerty. Alerty zależne od NAS-a odpalają się tylko wtedy, gdy NAS faktycznie działa. Każda zmiana reguł przechodzi przez `promtool` przed przeładowaniem na gorąco.
 
 ### Zarządzanie aktualizacjami
 
@@ -140,7 +143,8 @@ Obrazy kontenerów śledzi **What's Up Docker** w trybie tylko-powiadomień. Odc
 
 ## Praktyki bezpieczeństwa
 
-- **Dwuwarstwowe domyślne deny** - między VLAN-ami na firewallu oraz firewall hosta per usługa wewnątrz segmentu Services
+- **Dwuwarstwowe domyślne deny** - między VLAN-ami na firewallu oraz firewalle hostów per usługa wewnątrz segmentu Services
+- **Wykrywanie włamań** - Suricata jako IDS na firewallu, detekcje nieudanych uwierzytelnień w SIEM
 - **Żadnych otwartych portów przychodzących.** Zdalny dostęp wyłącznie przez Tailscale z 2FA i ACL-ami per użytkownik
 - **Utwardzone SSH na każdym hoście** - tylko klucze, brak bezpośredniego logowania na roota, TOTP jako drugi składnik tam, gdzie to możliwe
 - **2FA w panelu webowym hypervisora**, klucze odzyskiwania przechowywane offline
@@ -217,16 +221,19 @@ Lab istnieje po to, żeby zdobywać doświadczenie, które przychodzi tylko wted
 - [x] CMDB jako źródło prawdy (NetBox) z automatyczną synchronizacją z Proxmoxa i OPNsense
 - [x] SIEM (Wazuh) z agentami na hostach o wysokiej wartości
 - [x] Firewall hosta per usługa wewnątrz segmentu Services
+- [x] Suricata jako IDS na firewallu
+- [x] Izolowany segment laboratoryjny na potrzeby studiów
 - [x] Śledzenie aktualizacji w trybie powiadomień z ręcznym zatwierdzaniem per kontener
-- [ ] Dokończyć HTTPS end-to-end między reverse proxy a backendami, z weryfikacją certyfikatów
+- [ ] Rozszerzyć firewall hosta na pozostałe węzły infrastruktury
+- [ ] Dokończyć HTTPS end-to-end między reverse proxy a backendami (kluczowe usługi gotowe), z weryfikacją certyfikatów
 - [ ] Zastąpić Tailscale WireGuardem na OPNsense - prawdziwe adresy źródłowe klientów dla precyzyjniejszych reguł administracyjnych i dokładniejszych danych w SIEM
-- [ ] IDS/IPS na firewallu (Suricata / Zenarmor) zasilający detekcje w Wazuh
+- [ ] Zenarmor na firewallu i korelacja alertów Suricaty w Wazuh
+- [ ] Skanowanie podatności z OpenVAS / Greenbone
 - [ ] Monitoring weryfikacji backupów i sondy wygasania certyfikatów TLS
 - [ ] Rozbudowa NAS-a do puli RAIDZ1 z 3 dysków, a potem wdrożenie Immich do backupu zdjęć
 - [ ] Zapełnić segment DMZ usługami wystawionymi do internetu (własny resolver DNS i ścieżka reverse proxy)
 - [ ] Zarządzanie sekretami - przejście z plików env na prawdziwy magazyn sekretów
-- [ ] Repozytorium Git jako źródło prawdy dla wszystkich stacków Compose
-- [ ] Self-hosted streaming gier (Sunshine/Moonlight) z Wake-on-LAN z firewalla
+- [ ] Repozytorium Git jako źródło prawdy dla wszystkich stacków Compose, a później CI/CD dla samej infrastruktury
 - [ ] Konsolidacja w szafie rack
 
 ---
