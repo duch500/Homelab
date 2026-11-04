@@ -1,5 +1,5 @@
 <p align="center">
-  <b>English</b> · <a href="README_PL.md">Polski</a>
+  <b>English</b> · <a href="README.pl.md">Polski</a>
 </p>
 
 # Home Lab - Proxmox VE, OPNsense & VLAN Segmentation
@@ -25,7 +25,7 @@ flowchart LR
     UPS["UPS + NUT"] -. power .- FW & SW & PVE & NAS & AP
 ```
 
-Three physical machines, one managed switch, one access point, seven VLANs, one UPS.
+Three physical machines, one managed switch, one access point, eight VLANs, one UPS.
 
 | Role | Platform |
 |------|----------|
@@ -43,7 +43,7 @@ Workloads run mostly as **unprivileged LXC containers** with Docker Compose insi
 
 ## Network Segmentation
 
-The network is split into seven VLANs, each with its own subnet, DHCP scope, and firewall policy. All inter-VLAN routing happens on OPNsense; the switch handles layer 2 only.
+The network is split into eight VLANs, each with its own subnet, DHCP scope, and firewall policy. All inter-VLAN routing happens on OPNsense; the switch handles layer 2 only.
 
 | VLAN | Purpose |
 |------|---------|
@@ -53,6 +53,7 @@ The network is split into seven VLANs, each with its own subnet, DHCP scope, and
 | **Guest** | Visitor Wi-Fi. Internet plus forced DNS, fully isolated from every internal segment. |
 | **Services** | All LXC/VM workloads and the hypervisor management interface. |
 | **DMZ** | Reserved for future internet-facing services; isolated by default. |
+| **Lab** | Isolated segment for university coursework - CI/CD pipelines, deliberately vulnerable pentest targets, and an Active Directory domain lab (DC, OUs, GPO) used to practise Windows domain administration. Nothing here is trusted by the rest of the network. |
 | **Storage** | NAS only. The hypervisor has a second interface here, so bulk storage traffic switches at layer 2 instead of crossing the router. File shares are NFSv4-only and exported to the hypervisor alone. |
 
 Plus a dedicated **out-of-band management link** - a direct point-to-point connection from a laptop to the firewall that bypasses the switch entirely. It exists so that a misconfigured switch or VLAN change can never lock me out of my own network. It has earned its keep several times.
@@ -67,7 +68,7 @@ Plus a dedicated **out-of-band management link** - a direct point-to-point conne
 3. pass    → internet
 ```
 
-**Layer 2 - Proxmox firewall (inside the Services segment).** Segmentation alone doesn't stop one compromised container from talking to its neighbours on the same VLAN. Every workload therefore has its own default-deny host firewall, built from reusable IP sets (admin hosts, reverse proxy, monitoring, container management, storage) and a shared baseline security group. A container accepts traffic only from the roles that actually need it - e.g. its web port only from the reverse proxy, its exporter port only from the monitoring host.
+**Layer 2 - Proxmox firewall (inside the Services segment).** Segmentation alone doesn't stop one compromised container from talking to its neighbours on the same VLAN. Nearly every workload therefore has its own default-deny host firewall, built from reusable IP sets (admin hosts, reverse proxy, monitoring, container management, storage) and a shared baseline security group. A container accepts traffic only from the roles that actually need it - e.g. its web port only from the reverse proxy, its exporter port only from the monitoring host.
 
 Deliberate choices behind it:
 
@@ -94,7 +95,9 @@ Deliberate choices behind it:
 
 | Service | Role |
 |---------|------|
-| **Wazuh SIEM** | Dedicated VM, single-node. Agents on the hypervisor, the firewall, selected high-value containers (password manager, reverse proxy, file storage, CMDB, media automation) and my Windows workstation with Sysmon. Used for log analysis, FIM and an ongoing detection-engineering project - custom rules are written only after collecting real logs and validating them with `wazuh-logtest`, aiming for a low false-positive rate |
+| **Wazuh SIEM** | Dedicated VM, single-node. Agents on the hypervisor, the firewall, selected high-value containers (password manager, reverse proxy, file storage, CMDB, media automation) and my Windows workstation with Sysmon. Used for log analysis, FIM and an ongoing detection-engineering project - custom rules are written only after collecting real logs and validating them with `wazuh-logtest`, aiming for a low false-positive rate. First custom rules cover failed hypervisor logins - both the password stage (root and regular accounts) and the TOTP second-factor stage |
+| **Suricata** | IDS on the firewall, inspecting traffic passing through OPNsense |
+| **Nmap** | Verifying firewall rules from real positions inside each segment - what is actually reachable, not what the rule table claims |
 | **ClamAV** | Scheduled scanning of the file-sync storage with automatic removal of flagged files and a notification on next login |
 
 ### Monitoring & Observability
@@ -110,7 +113,7 @@ Deliberate choices behind it:
 | **Uptime Kuma** | Service-level availability checks |
 | **NUT** | UPS state, runtime and coordinated shutdown |
 
-Alerting is organized into rule groups by domain - availability, host resources, containers, disk SMART, firewall, NAS - with thresholds tuned from actual incidents rather than defaults. An extended rule set covers NVMe spare/media errors, SATA reallocated/pending sectors, OOM kills, read-only filesystems, predictive disk-full and unexpected reboots. The alerting pipeline also **watches itself**: Alertmanager availability, failed notifications, failed rule evaluations and config reloads all alert. The NAS is often powered off on purpose, so NAS-dependent alerts are gated on the NAS actually being up. Every rule change goes through `promtool` before a hot reload.
+Alerting is organized into rule groups by domain - availability, host resources, containers, disk SMART, firewall, NAS - with thresholds tuned from actual incidents rather than defaults. An extended rule set covers NVMe spare/media errors, SATA reallocated/pending sectors, OOM kills, read-only filesystems, predictive disk-full and unexpected reboots. The alerting pipeline also **watches itself**: Alertmanager availability, failed notifications, failed rule evaluations and config reloads all alert. NAS-dependent alerts are gated on the NAS actually being up. Every rule change goes through `promtool` before a hot reload.
 
 ### Update Management
 
@@ -140,7 +143,8 @@ Container images are tracked by **What's Up Docker** in notify-only mode. It rea
 
 ## Security Practices
 
-- **Two-layer default-deny** - inter-VLAN on the firewall, plus a per-workload host firewall inside the Services segment
+- **Two-layer default-deny** - inter-VLAN on the firewall, plus per-workload host firewalls inside the Services segment
+- **Intrusion detection** - Suricata IDS on the firewall, SIEM detections for authentication failures
 - **No inbound ports open.** Remote access exclusively through Tailscale with 2FA and per-user ACLs
 - **SSH hardening on every host** - key-only authentication, no direct root login, TOTP as a second factor where supported
 - **2FA on the hypervisor web interface**, recovery keys stored offline
@@ -217,16 +221,19 @@ The lab exists to produce the kind of experience that only comes from breaking t
 - [x] Source-of-truth CMDB (NetBox) with automated sync from Proxmox and OPNsense
 - [x] SIEM (Wazuh) with agents on high-value hosts
 - [x] Per-workload host firewall inside the Services segment
+- [x] Suricata IDS on the firewall
+- [x] Isolated lab segment for coursework
 - [x] Notify-only update tracking with manual, per-container approval
-- [ ] Finish end-to-end HTTPS between the reverse proxy and backends, with certificate verification
+- [ ] Extend the host firewall to the remaining infrastructure nodes
+- [ ] Finish end-to-end HTTPS between the reverse proxy and backends (key services done), with certificate verification
 - [ ] Replace Tailscale with WireGuard on OPNsense - real client source IPs for tighter admin rules and more accurate SIEM data
-- [ ] IDS/IPS on the firewall (Suricata / Zenarmor) feeding into Wazuh detections
+- [ ] Zenarmor on the firewall and Suricata alerts correlated in Wazuh
+- [ ] Vulnerability scanning with OpenVAS / Greenbone
 - [ ] Backup-run verification monitoring and TLS expiry probes
 - [ ] Expand the NAS to a 3-disk RAIDZ1 pool, then deploy Immich for photo backup
 - [ ] Populate the DMZ segment for internet-facing services (own DNS resolver and reverse proxy path)
 - [ ] Secrets management - move from environment files to a proper secrets store
-- [ ] Git repository as the source of truth for all Compose stacks
-- [ ] Self-hosted game streaming (Sunshine/Moonlight) with Wake-on-LAN from the firewall
+- [ ] Git repository as the source of truth for all Compose stacks, later with CI/CD for the infrastructure itself
 - [ ] Rack-mount consolidation
 
 ---
