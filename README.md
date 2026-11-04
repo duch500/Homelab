@@ -246,4 +246,4 @@ I'm a computer science student working as a junior SOC analyst (L1) in a managed
 
 ## Author
 
-[@your-github-username](https://github.com/your-github-username)
+duch500
