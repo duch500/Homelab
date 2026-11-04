@@ -246,4 +246,4 @@ Jestem studentem informatyki i pracuję jako młodszy analityk SOC (L1) w środo
 
 ## Autor
 
-[@your-github-username](https://github.com/your-github-username)
+duch500
