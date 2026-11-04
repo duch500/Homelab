@@ -1,5 +1,5 @@
 <p align="center">
-  <b>English</b> · <a href="README.pl.md">Polski</a>
+  <b>English</b> · <a href="README_PL.md">Polski</a>
 </p>
 
 # Home Lab - Proxmox VE, OPNsense & VLAN Segmentation
